@@ -69,15 +69,18 @@ Results are coming once the analysis is done.
 
 ```
 pokemon-tcg-volatility/
+├── .gitignore         # keeps the venv and downloaded data out of the repo
 ├── README.md
-└── icon.png
+├── icon.png
+├── requirements.txt   # libraries the project needs
+└── step1.py           # pulls the list of every Pokémon set
 ```
 
 ## How to run it
 
 ```
-python -m venv .venv
-.venv\Scripts\activate
+python3 -m venv .venv
+source .venv/bin/activate        # on Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python step1.py
 ```
