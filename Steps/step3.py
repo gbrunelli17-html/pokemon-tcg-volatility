@@ -1,49 +1,54 @@
 import json
-import requests
-import py7zr
-import pandas as pd
+import time
+from datetime import date, timedelta
 from pathlib import Path
 
+import pandas as pd
+import py7zr
+import requests
+
 headers = {"User-Agent": "GioProject/1.0"}
-day = "2026-11-30"
 cache = Path("tcgcsv_cache")
 cache.mkdir(exist_ok=True)
-archive_path = cache / f"prices_{day}.ppmd.7z"
-
-if archive_path.exists():
-    print("Already have", day)
-else:
-    url = f"https://tcgcsv.com/archive/tcgplayer/prices-{day}.ppmd.7z"
-    r = requests.get(url, headers=headers)
-    r.raise_for_status()
-    archive_path.write_bytes(r.content)
-    print("Downloaded", day, "-", len(r.content), "bytes")
-with py7zr.SevenZipFile(archive_path, "r") as z:
-    names = z.getnames()
-
-print(len(names), "files and folders in the archive")
-print(names[:10])
-
-pokemon_files = []
-for name in names:
-    parts = name.split("/")
-    if len(parts) == 4 and parts[1] == "3" and parts[3] == "prices":
-        pokemon_files.append(name)
-
-print(len(pokemon_files), "Pokemon price files")
-print(pokemon_files[:5])
-
-group_id = 24541    # ME: Ascended Heroes
-target = f"{day}/3/{group_id}/prices"
 extracted_dir = cache / "extracted"
 
-with py7zr.SevenZipFile(archive_path, "r") as z:
-    z.extract(path=extracted_dir, targets=[target])
+group_id = 24541    # ME: Ascended Heroes
 
-price_file = extracted_dir / target
-data = json.loads(price_file.read_text(encoding="utf-8"))
-day_prices = pd.DataFrame(data["results"])
-day_prices["date"] = day
+# The last 60 days, counting back from Nov 30
+end = date(2026, 11, 30)
+days = [(end - timedelta(days=i)).isoformat() for i in range(60)]
 
-print(len(day_prices), "price rows for this set")
-print(day_prices[["date", "productId", "subTypeName", "marketPrice"]].head(10))
+all_days = []
+for day in days:
+    archive_path = cache / f"prices_{day}.ppmd.7z"
+
+    # Download each day's archive only once (TCGCSV's rule)
+    if not archive_path.exists():
+        url = f"https://tcgcsv.com/archive/tcgplayer/prices-{day}.ppmd.7z"
+        r = requests.get(url, headers=headers)
+        if r.status_code != 200:
+            print("No archive for", day, "- skipping")
+            continue
+        archive_path.write_bytes(r.content)
+        print("Downloaded", day)
+        time.sleep(0.1)
+
+    # Pull out just this set's prices file
+    target = f"{day}/3/{group_id}/prices"
+    price_file = extracted_dir / target
+    if not price_file.exists():
+        with py7zr.SevenZipFile(archive_path, "r") as z:
+            z.extract(path=extracted_dir, targets=[target])
+    if not price_file.exists():
+        print("Set not in archive for", day, "- skipping")
+        continue
+
+    data = json.loads(price_file.read_text(encoding="utf-8"))
+    one_day = pd.DataFrame(data["results"])
+    one_day["date"] = day
+    all_days.append(one_day)
+
+# Stack every day into one table and save it for Step 4
+history = pd.concat(all_days, ignore_index=True)
+print(len(history), "rows across", history["date"].nunique(), "days")
+history.to_csv(cache / f"history_{group_id}.csv", index=False)
