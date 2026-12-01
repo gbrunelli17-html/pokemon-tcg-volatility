@@ -73,7 +73,9 @@ pokemon-tcg-volatility/
 ├── README.md
 ├── icon.png
 ├── requirements.txt   # libraries the project needs
-└── step1.py           # pulls the list of every Pokémon set
+└── Steps/
+    ├── step1.py       # pulls the list of every Pokémon set
+    └── step2.py       # pulls today's prices for one set and matches them to card names
 ```
 
 ## How to run it
@@ -82,7 +84,8 @@ pokemon-tcg-volatility/
 python3 -m venv .venv
 source .venv/bin/activate        # on Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python step1.py
+python Steps/step1.py
+python Steps/step2.py
 ```
 
 Built with Python, requests, pandas, and matplotlib.
