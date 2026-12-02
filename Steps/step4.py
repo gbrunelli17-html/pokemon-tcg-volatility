@@ -4,6 +4,8 @@ from pathlib import Path
 import pandas as pd
 import requests 
 
+pd.set_option("display.width", None)
+
 headers = {"User-Agent": "GioProject/1.0"}
 cache = Path("tcgcsv_cache")
 group_id = 24541    # ME: Ascended Heroes
@@ -37,3 +39,22 @@ cards["pct_change"] = cards.groupby(["productId", "subTypeName"])["marketPrice"]
 vol = cards.groupby(["productId", "subTypeName"])["pct_change"].std().reset_index(name="volatility")
 print(len(vol), "card versions")
 print(vol.sort_values("volatility", ascending=False).head(10))
+
+names = {p["productId"]: p["name"] for p in products}
+vol["name"] = vol["productId"].map(names)
+
+keys = ["productId", "subTypeName"]
+latest = cards.groupby(keys)["marketPrice"].last().reset_index(name="price")
+days = cards.groupby(keys).size().reset_index(name="days")
+vol = vol.merge(latest, on=keys).merge(days, on=keys)
+
+MIN_PRICE = 2.00
+MIN_DAYS = 30
+
+real = vol[(vol["price"] >= MIN_PRICE) & (vol["days"] >= MIN_DAYS)]
+
+print(len(real), "card versions left after filtering by price and days")
+
+top5 = real.sort_values("volatility", ascending=False).head(5)
+print(top5[["name", "subTypeName", "price", "days", "volatility"]])
+print("Median volatility:", round(real["volatility"].median(), 4))
