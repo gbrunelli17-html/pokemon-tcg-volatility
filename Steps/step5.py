@@ -112,3 +112,34 @@ for day in days:
 history = pd.DataFrame(all_prices, columns=["date", "groupId", "productId", "subTypeName", "marketPrice"])
 print(len(history), "price rows across", history["groupId"].nunique(), "sets and", history["date"].nunique(), "days")
 history.to_csv(cache / "all_history.csv", index=False)
+
+# ---------- 5d: volatility per set ----------
+MIN_PRICE = 2.00
+MIN_DAYS = 30
+keys = ["groupId", "productId", "subTypeName"]
+
+history = history.sort_values(keys + ["date"])
+history["pct_change"] = history.groupby(keys)["marketPrice"].pct_change()
+
+per_card = history.groupby(keys).agg(
+    volatility=("pct_change", "std"),
+    price=("marketPrice", "last"),
+    days=("marketPrice", "count"),
+).reset_index()
+
+real_cards = per_card[(per_card["price"] >= MIN_PRICE) & (per_card["days"] >= MIN_DAYS)]
+print(len(per_card), "card versions,", len(real_cards), "after filters")
+
+per_set = real_cards.groupby("groupId").agg(
+    median_volatility=("volatility", "median"),
+    cards=("volatility", "count"),
+).reset_index()
+
+per_set = per_set.merge(real_sets[["groupId", "name", "released"]], on="groupId")
+per_set = per_set.sort_values("median_volatility", ascending=False)
+
+print(len(per_set), "sets with at least one $2+ card")
+print(per_set.head(10))
+print(per_set.tail(10))
+print(per_set[per_set["groupId"] == 24541])
+per_set.to_csv(cache / "set_volatility.csv", index=False)
