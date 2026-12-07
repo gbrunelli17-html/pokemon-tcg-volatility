@@ -5,6 +5,9 @@ from pathlib import Path
 import pandas as pd
 import requests
 
+import py7zr
+from datetime import date, timedelta
+
 pd.set_option('display.width', None)
 
 headers = {"User-Agent": "GioProject/1.0"}
@@ -68,3 +71,44 @@ cards_info = pd.DataFrame(card_rows)
 print(len(cards_info), "single cards across", cards_info["groupId"].nunique(), "sets")
 print("Ascended Heroes check:", (cards_info["groupId"] == 24541).sum(), "cards")
 cards_info.to_csv(cache / "cards_info.csv", index=False)
+
+# ---------- 5c: every real set's prices ----------
+extracted_dir = cache / "extracted"
+end = date(2026, 11, 30)
+days = [(end - timedelta(days=i)).isoformat() for i in range(60)]
+
+real_ids = set(real_sets["groupId"].astype(str))
+card_ids = set(cards_info["productId"])
+
+all_prices = []
+for day in days:
+    archive_path = cache / f"prices_{day}.ppmd.7z"
+    if not archive_path.exists():
+        print("Missing archive for", day, "- run step3.py first")
+        continue
+
+    with py7zr.SevenZipFile(archive_path, "r") as z:
+        names = z.getnames()
+
+    targets = []
+    for name in names:
+        parts = name.split("/")
+        if len(parts) == 4 and parts[1] == "3" and parts[2] in real_ids and parts[3] == "prices":
+            targets.append(name)
+
+    missing = [t for t in targets if not (extracted_dir / t).exists()]
+    if missing:
+        with py7zr.SevenZipFile(archive_path, "r") as z:
+            z.extract(path=extracted_dir, targets=missing)
+
+    for t in targets:
+        group_id = int(t.split("/")[2])
+        data = json.loads((extracted_dir / t).read_text(encoding="utf-8"))
+        for p in data["results"]:
+            if p["productId"] in card_ids and p["marketPrice"] is not None:
+                all_prices.append((day, group_id, p["productId"], p["subTypeName"], p["marketPrice"]))
+    print(day, "done")
+
+history = pd.DataFrame(all_prices, columns=["date", "groupId", "productId", "subTypeName", "marketPrice"])
+print(len(history), "price rows across", history["groupId"].nunique(), "sets and", history["date"].nunique(), "days")
+history.to_csv(cache / "all_history.csv", index=False)
